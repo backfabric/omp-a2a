@@ -1,0 +1,49 @@
+name: image
+
+# Builds and checks the image. A tag vX.Y.Z on main publishes it as ghcr.io/backfabric/omp-a2a:X.Y.Z.
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DeterminateSystems/nix-installer-action@v23
+      - run: nix flake check -L
+      - run: nix build .#image
+      - name: Load the image
+        run: |
+          set -euo pipefail
+          loaded=$(docker load < result | sed -n 's/^Loaded image: //p')
+          docker tag "$loaded" omp-a2a
+      - name: Start it as Kubernetes does, without a network
+        run: |
+          set -euo pipefail
+          own=uid=65532,gid=65532
+          run() {
+            docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+              --tmpfs "/data:$own,exec" --tmpfs "/run/agent:$own" --tmpfs "/tmp:$own,exec" \
+              -e AGENT_NAME=test -e AGENT_ABOUT=Test -e AGENT_MODEL=model -e AGENT_MODEL_FROM=models "$@"
+          }
+          run --entrypoint omp omp-a2a --version
+          run omp-a2a prepare
+      - name: Publish
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          image=ghcr.io/backfabric/omp-a2a:${GITHUB_REF_NAME#v}
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
+          docker tag omp-a2a "$image"
+          docker push "$image"
