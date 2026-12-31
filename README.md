@@ -15,6 +15,8 @@ Set `AGENT_NAME` (agent name), `AGENT_ABOUT` (description), `AGENT_MODEL`
 
 1. `prepare` pairs Mesh with a2a-serve once. It copies the saved `a2a-token`
    and writes a fresh `mesh-api-token` to `/run/agent` before Mesh starts.
+   It also closes the agent's files under `/data` to other users, because
+   Kubernetes may open them to the group in every new Pod (`fsGroup`).
 2. `run` discovers one provider through `/mesh-run/node.sock`, configures OMP
    to use the Mesh API at `127.0.0.1:8080` and serves A2A at `127.0.0.1:8081`.
    Health: `GET /healthz`. Mesh uses `a2a-token` for A2A and `mesh-api-token`

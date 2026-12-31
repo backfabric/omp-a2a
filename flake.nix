@@ -84,7 +84,8 @@
         a2a-serve version -o json | python -c 'import json, sys; assert json.load(sys.stdin)["version"] == "${serveVersion}"'
         substitute ${./agent.py} agent.py \
           --replace-fail '"/data"' "\"$PWD/data\"" \
-          --replace-fail '"/run/agent"' "\"$PWD/run\""
+          --replace-fail '"/run/agent"' "\"$PWD/run\"" \
+          --replace-fail '"/mesh-run/node.sock"' "\"$PWD/mesh.sock\""
         PATH="$PWD:${programs}/bin" ${python313}/bin/python3 - < ${./check.py}
         touch $out
       '';

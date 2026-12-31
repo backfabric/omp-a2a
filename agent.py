@@ -21,6 +21,7 @@ DATA, RUN = Path("/data"), Path("/run/agent")
 HOME, WORK = DATA / "home", DATA / "agent"
 A2A = "http://127.0.0.1:8081"
 MESH_API = "http://127.0.0.1:8080"
+MESH_SOCKET = "/mesh-run/node.sock"
 NAME, ABOUT = os.environ["AGENT_NAME"], os.environ["AGENT_ABOUT"]
 MODEL, PROVIDER = os.environ["AGENT_MODEL"], os.environ["AGENT_MODEL_FROM"]
 ENV = {**os.environ, "HOME": str(HOME)}
@@ -59,7 +60,7 @@ def provider_peer() -> str:
     """The Mesh peer behind inference://<provider>. OMP talks to that one only, never to another."""
     connection = HTTPConnection("mesh", timeout=15)
     connection.sock = socket.socket(socket.AF_UNIX)
-    connection.sock.connect("/mesh-run/node.sock")
+    connection.sock.connect(MESH_SOCKET)
     connection.request("GET", f"/mesh/service/discover?type=inference&name={PROVIDER}")
     response = connection.getresponse()
     body = response.read()
@@ -88,10 +89,19 @@ def pair() -> str:
         server.wait(30)
 
 
+def close(directory: Path) -> None:
+    """Take everybody else's permissions away. Kubernetes may give them to the group when it mounts
+    the volume into a new Pod, and a2a-serve refuses to use directories that others can open."""
+    for path in (directory, *directory.rglob("*")):
+        if not path.is_symlink():
+            path.chmod(path.stat().st_mode & 0o700)
+
+
 def prepare() -> None:
     os.umask(0o027)
     for directory in (HOME, WORK):
         directory.mkdir(parents=True, exist_ok=True)
+        close(directory)
     saved = DATA / "a2a-token"
     if not saved.exists():
         fresh = saved.with_suffix(".new")
